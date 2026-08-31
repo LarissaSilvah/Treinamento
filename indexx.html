@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulador de EPIs - Soldador Industrial</title>
+  <style>
+    :root {
+      --bg-main: #0b0f19;
+      --bg-card: #151d2a;
+      --border-color: #263346;
+      --accent-blue: #38bdf8;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --accent-yellow: #eab308;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 800;
+      background: linear-gradient(to right, #38bdf8, #818cf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--accent-blue);
+      padding: 4px 14px;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    /* Dashboard */
+    .dashboard {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      max-width: 1000px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      padding: 14px 24px;
+      border-radius: 14px;
+      margin-bottom: 20px;
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      font-weight: 700;
+      display: block;
+    }
+
+    .stat-value {
+      font-size: 1.4rem;
+      font-weight: 800;
+    }
+
+    .lives-value { color: var(--accent-red); letter-spacing: 2px; }
+    .timer-value { color: var(--accent-yellow); font-family: monospace; }
+    .progress-value { color: var(--accent-blue); }
+
+    /* Estação principal */
+    .workstation {
+      display: flex;
+      gap: 24px;
+      width: 100%;
+      max-width: 1000px;
+      justify-content: center;
+      align-items: flex-start;
+    }
+
+    /* Quadro do Boneco */
+    .character-frame {
+      position: relative;
+      width: 340px;
+      height: 520px;
+      background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      box-shadow: inset 0 0 25px rgba(0, 0, 0, 0.8);
+      flex-shrink: 0;
+    }
+
+    #mannequin-svg {
+      width: 100%;
+      height: 100%;
+      filter: drop-shadow(0 10px 8px rgba(0,0,0,0.5));
+    }
+
+    .epi-layer {
+      opacity: 0;
+      transform: translateY(-5px);
+      transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .epi-layer.equipped {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Painel do Inventário com Abas */
+    .inventory-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .tabs-navigation {
+      display: flex;
+      gap: 8px;
+      border-bottom: 2px solid var(--border-color);
+      padding-bottom: 8px;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      padding: 8px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.8rem;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-main);
+      border-color: var(--accent-blue);
+    }
+
+    .tab-btn.active {
+      background: var(--accent-blue);
+      color: var(--bg-main);
+      border-color: var(--accent-blue);
+    }
+
+    .tab-content {
+      display: none;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      max-height: 440px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .tab-content.active {
+      display: grid;
+    }
+
+    /* Cards de Itens sem Tags */
+    .item-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      padding: 16px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+      transition: all 0.2s;
+      user-select: none;
+    }
+
+    .item-card:hover {
+      border-color: var(--accent-blue);
+      transform: translateY(-2px);
+      background: #1a2436;
+    }
+
+    .item-card svg {
+      width: 48px;
+      height: 48px;
+    }
+
+    .item-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.2;
+    }
+
+    .item-card.correct-selected {
+      border-color: var(--accent-green);
+      background: rgba(34, 197, 94, 0.1);
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .item-card.wrong-selected {
+      border-color: var(--accent-red);
+      background: rgba(239, 68, 68, 0.1);
+      cursor: not-allowed;
+      transform: none;
+      opacity: 0.5;
+    }
+
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(11, 15, 25, 0.85);
+      backdrop-filter: blur(6px);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 50;
+    }
+
+    .modal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      padding: 32px;
+      border-radius: 20px;
+      max-width: 400px;
+      width: 90%;
+      text-align: center;
+    }
+
+    .modal-card h2 { margin-bottom: 12px; }
+    .modal-card p { color: var(--text-muted); margin-bottom: 20px; line-height: 1.5; }
+
+    .btn-action {
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent-blue);
+      color: var(--bg-main);
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Simulador de EPIs</h1>
+    <div class="badge">Profissão: Soldador Industrial</div>
+  </header>
+
+  <div class="dashboard">
+    <div>
+      <span class="stat-label">Integridade</span>
+      <span id="lives-count" class="stat-value lives-value">❤❤❤</span>
+    </div>
+    <div style="text-align: center;">
+      <span class="stat-label">Progresso</span>
+      <span id="progress-display" class="stat-value progress-value">0 / 10</span>
+    </div>
+    <div style="text-align: right;">
+      <span class="stat-label">Tempo Restante</span>
+      <span id="time-display" class="stat-value timer-value">02:00</span>
+    </div>
+  </div>
+
+  <div class="workstation">
+    
+    <!-- BONECO ANATÔMICO (SVG) -->
+    <div class="character-frame">
+      <svg id="mannequin-svg" viewBox="0 0 200 400">
+        <defs>
+          <linearGradient id="skinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#e2a07d"/>
+            <stop offset="100%" stop-color="#c57b57"/>
+          </linearGradient>
+          <linearGradient id="suitGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#334155"/>
+            <stop offset="100%" stop-color="#1e293b"/>
+          </linearGradient>
+          <linearGradient id="leatherGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#d97706"/>
+            <stop offset="100%" stop-color="#b45309"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Corpo Base -->
+        <g id="base-body">
+          <path d="M 94 68 L 106 68 L 104 82 L 96 82 Z" fill="url(#skinGrad)"/>
+          <ellipse cx="100" cy="46" rx="18" ry="22" fill="url(#skinGrad)"/>
+          <path d="M 82 46 C 82 28 118 28 118 46 C 112 36 88 36 82 46 Z" fill="#292524"/>
+          <ellipse cx="82" cy="46" rx="2.5" ry="4" fill="#c57b57"/>
+          <ellipse cx="118" cy="46" rx="2.5" ry="4" fill="#c57b57"/>
+          <path d="M 72 82 L 128 82 L 132 170 L 68 170 Z" fill="url(#suitGrad)"/>
+          <path d="M 72 82 L 56 148 L 68 152 L 80 95 Z" fill="url(#suitGrad)"/>
+          <path d="M 128 82 L 144 148 L 132 152 L 120 95 Z" fill="url(#suitGrad)"/>
+          <circle cx="61" cy="156" r="6" fill="url(#skinGrad)"/>
+          <circle cx="139" cy="156" r="6" fill="url(#skinGrad)"/>
+          <path d="M 70 170 L 98 170 L 95 340 L 73 340 Z" fill="#0f172a"/>
+          <path d="M 102 170 L 130 170 L 127 340 L 105 340 Z" fill="#0f172a"/>
+          <rect x="70" y="340" width="24" height="15" rx="3" fill="#475569"/>
+          <rect x="106" y="340" width="24" height="15" rx="3" fill="#475569"/>
+        </g>
+
+        <!-- CAMADAS VESTÍVEIS DOS 10 EPIS DE SOLDADOR -->
+
+        <!-- 1. Capuz/Touca -->
+        <g id="layer-touca" class="epi-layer">
+          <path d="M 80 26 C 80 18 120 18 120 26 L 122 68 L 78 68 Z" fill="#475569"/>
+        </g>
+
+        <!-- 2. Respirador PFF2 / P2 -->
+        <g id="layer-respirador" class="epi-layer">
+          <path d="M 88 48 Q 100 42 112 48 L 110 60 Q 100 66 90 60 Z" fill="#e2e8f0" stroke="#94a3b8"/>
+          <circle cx="100" cy="54" r="3" fill="#0284c7"/>
+        </g>
+
+        <!-- 3. Óculos de Policarbonato -->
+        <g id="layer-oculos" class="epi-layer">
+          <rect x="84" y="40" width="14" height="8" rx="2" fill="rgba(56, 189, 248, 0.6)" stroke="#38bdf8"/>
+          <rect x="102" y="40" width="14" height="8" rx="2" fill="rgba(56, 189, 248, 0.6)" stroke="#38bdf8"/>
+          <line x1="98" y1="44" x2="102" y2="44" stroke="#38bdf8" stroke-width="2"/>
+        </g>
+
+        <!-- 4. Protetor Auricular de Inserção -->
+        <g id="layer-auricular" class="epi-layer">
+          <circle cx="82" cy="48" r="3" fill="#facc15"/>
+          <circle cx="118" cy="48" r="3" fill="#facc15"/>
+          <path d="M 82 48 Q 100 65 118 48" stroke="#ef4444" stroke-width="1" fill="none"/>
+        </g>
+
+        <!-- 5. Escudo Visor Escuro DIN 11 -->
+        <g id="layer-mascara" class="epi-layer">
+          <path d="M 76 24 L 124 24 L 126 64 L 100 76 L 74 64 Z" fill="#1e293b" stroke="#475569" stroke-width="2"/>
+          <rect x="86" y="38" width="28" height="12" rx="2" fill="#0284c7" stroke="#38bdf8" stroke-width="1.5"/>
+        </g>
+
+        <!-- 6. Avental de Raspa -->
+        <g id="layer-avental" class="epi-layer">
+          <path d="M 80 88 L 120 88 L 124 230 L 76 230 Z" fill="url(#leatherGrad)"/>
+          <path d="M 80 88 L 86 68 L 92 68 L 88 88 Z" fill="#78350f"/>
+          <path d="M 120 88 L 114 68 L 108 68 L 112 88 Z" fill="#78350f"/>
+        </g>
+
+        <!-- 7. Mangote de Raspa -->
+        <g id="layer-mangotes" class="epi-layer">
+          <path d="M 72 90 L 56 148 L 68 152 L 80 95 Z" fill="url(#leatherGrad)"/>
+          <path d="M 128 90 L 144 148 L 132 152 L 120 95 Z" fill="url(#leatherGrad)"/>
+        </g>
+
+        <!-- 8. Luva Cano Longo Raspa -->
+        <g id="layer-luvas" class="epi-layer">
+          <path d="M 52 142 L 70 146 L 66 166 L 48 160 Z" fill="#b45309"/>
+          <path d="M 130 146 L 148 142 L 152 160 L 134 166 Z" fill="#b45309"/>
+        </g>
+
+        <!-- 9. Perneira de Raspa -->
+        <g id="layer-perneiras" class="epi-layer">
+          <path d="M 71 250 L 97 250 L 95 330 L 73 330 Z" fill="url(#leatherGrad)"/>
+          <path d="M 103 250 L 129 250 L 127 330 L 105 330 Z" fill="url(#leatherGrad)"/>
+        </g>
+
+        <!-- 10. Botina c/ Biqueira de Aço -->
+        <g id="layer-botas" class="epi-layer">
+          <path d="M 68 330 L 98 330 L 98 355 C 98 355 78 357 66 355 C 64 345 68 330 68 330 Z" fill="#18181b" stroke="#27272a"/>
+          <path d="M 102 330 L 132 330 L 134 355 C 134 355 122 357 102 355 C 100 345 102 330 102 330 Z" fill="#18181b" stroke="#27272a"/>
+          <path d="M 66 350 L 98 350 L 98 355 L 66 355 Z" fill="#eab308"/>
+          <path d="M 102 350 L 134 350 L 134 355 L 102 355 Z" fill="#eab308"/>
+        </g>
+
+      </svg>
+    </div>
+
+    <!-- PAINEL COM NAVEGAÇÃO POR ABAS -->
+    <div class="inventory-panel">
+      
+      <!-- NAVEGAÇÃO DAS ABAS -->
+      <div class="tabs-navigation">
+        <button class="tab-btn active" onclick="switchTab('cabeca')">Cabeça & Face</button>
+        <button class="tab-btn" onclick="switchTab('respiratorio')">Proteção Auditiva / Respiratória</button>
+        <button class="tab-btn" onclick="switchTab('tronco')">Tronco & Braços</button>
+        <button class="tab-btn" onclick="switchTab('luvas')">Mãos & Luvas</button>
+        <button class="tab-btn" onclick="switchTab('sapatos')">Pés & Membros Inf.</button>
+      </div>
+
+      <!-- ABA 1: CABEÇA & FACE -->
+      <div id="tab-cabeca" class="tab-content active">
+        <!-- CORRETO 1 -->
+        <div class="item-card" onclick="handleSelect(this, 'mascara', true)">
+          <svg viewBox="0 0 100 100">
+            <path d="M25 20 L75 20 L78 65 L50 85 L22 65 Z" fill="#1e293b" stroke="#475569" stroke-width="3"/>
+            <rect x="35" y="38" width="30" height="15" rx="2" fill="#0284c7" stroke="#38bdf8" stroke-width="2"/>
+          </svg>
+          <span class="item-title">Escudo Retrátil c/ Lente DIN 11</span>
+        </div>
+        <!-- CORRETO 2 -->
+        <div class="item-card" onclick="handleSelect(this, 'touca', true)">
+          <svg viewBox="0 0 100 100">
+            <path d="M30 25 C30 10 70 10 70 25 L75 80 L25 80 Z" fill="#475569"/>
+          </svg>
+          <span class="item-title">Capuz de Brim Ignífugo</span>
+        </div>
+        <!-- CORRETO 3 -->
+        <div class="item-card" onclick="handleSelect(this, 'oculos', true)">
+          <svg viewBox="0 0 100 100">
+            <rect x="15" y="35" width="30" height="20" rx="4" fill="none" stroke="#38bdf8" stroke-width="4"/>
+            <rect x="55" y="35" width="30" height="20" rx="4" fill="none" stroke="#38bdf8" stroke-width="4"/>
+            <line x1="45" y1="45" x2="55" y2="45" stroke="#38bdf8" stroke-width="4"/>
+          </svg>
+          <span class="item-title">Óculos Policarbonato Incolor</span>
+        </div>
+        <!-- DISTRAÇÃO -->
+        <div class="item-card" onclick="handleSelect(this, 'capacete_obras', false)">
+          <svg viewBox="0 0 100 100">
+            <path d="M15 55 Q50 15 85 55 Z" fill="#eab308"/>
+            <rect x="10" y="55" width="80" height="8" rx="3" fill="#ca8a04"/>
+          </svg>
+          <span class="item-title">Capacete Polietileno Classe B</span>
+        </div>
+      </div>
+
+      <!-- ABA 2: AUDITIVA E RESPIRATÓRIA -->
+      <div id="tab-respiratorio" class="tab-content">
+        <!-- CORRETO 4 -->
+        <div class="item-card" onclick="handleSelect(this, 'respirador', true)">
+          <svg viewBox="0 0 100 100">
+            <path d="M25 40 Q50 25 75 40 L70 70 Q50 85 30 70 Z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/>
+            <circle cx="50" cy="55" r="8" fill="#0284c7"/>
+          </svg>
+          <span class="item-title">Semi-Facial PFF2 c/ Válvula</span>
+        </div>
+        <!-- CORRETO 5 -->
+        <div class="item-card" onclick="handleSelect(this, 'auricular', true)">
+          <svg viewBox="0 0 100 100">
+            <circle cx="30" cy="50" r="10" fill="#facc15"/>
+            <circle cx="70" cy="50" r="10" fill="#facc15"/>
+            <path d="M30 50 Q50 80 70 50" stroke="#ef4444" stroke-width="4" fill="none"/>
+          </svg>
+          <span class="item-title">Plug de Copolímero c/ Cordão</span>
+        </div>
+        <!-- DISTRAÇÃO -->
+        <div class="item-card" onclick="handleSelect(this, 'mascara_pano', false)">
+          <svg viewBox="0 0 100 100">
+            <rect x="25" y="35" width="50" height="30" rx="5" fill="#38bdf8"/>
+          </svg>
+          <span class="item-title">Protetor Respiratório Duplo Algodão</span>
+        </div>
+      </div>
+
+      <!-- ABA 3: TRONCO E BRAÇOS -->
+      <div id="tab-tronco" class="tab-content">
+        <!-- CORRETO 6 -->
+        <div class="item-card" onclick="handleSelect(this, 'avental', true)">
+          <svg viewBox="0 0 100 100">
+            <path d="M30 30 L70 30 L75 90 L25 90 Z" fill="#d97706"/>
+            <path d="M35 30 L40 10 L45 10 L40 30 Z" fill="#78350f"/>
+            <path d="M65 30 L60 10 L55 10 L60 30 Z" fill="#78350f"/>
+          </svg>
+          <span class="item-title">Avental de Raspa Bovira 1,2mm</span>
+        </div>
+        <!-- CORRETO 7 -->
+        <div class="item-card" onclick="handleSelect(this, 'mangotes', true)">
+          <svg viewBox="0 0 100 100">
+            <path d="M25 15 L45 20 L35 85 L15 80 Z" fill="#b45309"/>
+            <path d="M75 15 L55 20 L65 85 L85 80 Z" fill="#b45309"/>
+          </svg>
+          <span class="item-title">Mangote de Raspa c/ Fivela</span>
+        </div>
+        <!-- DISTRAÇÃO -->
+        <div class="item-card" onclick="handleSelect(this, 'colete_refletivo', false)">
+          <svg viewBox="0 0 100 100">
+            <path d="M25 20 L75 20 L80 85 L20 85 Z" fill="#84cc16"/>
+            <rect x="22" y="45" width="56" height="10" fill="#f8fafc"/>
+          </svg>
+          <span class="item-title">Colete Poliéster Fluo 100%</span>
+        </div>
+      </div>
+
+      <!-- ABA 4: LUVAS -->
+      <div id="tab-luvas" class="tab-content">
+        <!-- CORRETO 8 -->
+        <div class="item-card" onclick="handleSelect(this, 'luvas', true)">
+          <svg viewBox="0 0 100 100">
+            <path d="M30 20 L70 20 L65 85 L35 85 Z" fill="#b45309"/>
+            <path d="M30 45 L15 55 L22 65 L32 55 Z" fill="#92400e"/>
+          </svg>
+          <span class="item-title">Luva Cano 20cm Raspa de Couro</span>
+        </div>
+        <!-- DISTRAÇÃO -->
+        <div class="item-card" onclick="handleSelect(this, 'luva_dieletrica', false)">
+          <svg viewBox="0 0 100 100">
+            <path d="M30 20 L70 20 L65 85 L35 85 Z" fill="#0f172a" stroke="#ef4444" stroke-width="2"/>
+          </svg>
+          <span class="item-title">Luva de Elastômero Classe 2 17KV</span>
+        </div>
+        <!-- DISTRAÇÃO -->
+        <div class="item-card" onclick="handleSelect(this, 'luva_latex', false)">
+          <svg viewBox="0 0 100 100">
+            <path d="M35 25 L65 25 L60 80 L40 80 Z" fill="#38bdf8"/>
+          </svg>
+          <span class="item-title">Luva Nitrílica Sem Pó 0,08mm</span>
+        </div>
+      </div>
+
+      <!-- ABA 5: PÉS & MEMBROS INFERIORES -->
+      <div id="tab-sapatos" class="tab-content">
+        <!-- CORRETO 9 -->
+        <div class="item-card" onclick="handleSelect(this, 'perneiras', true)">
+          <svg viewBox="0 0 100 100">
+            <rect x="20" y="20" width="25" height="60" rx="3" fill="#b45309"/>
+            <rect x="55" y="20" width="25" height="60" rx="3" fill="#b45309"/>
+          </svg>
+          <span class="item-title">Perneira de Raspa c/ Talas de Aço</span>
+        </div>
+        <!-- CORRETO 10 -->
+        <div class="item-card" onclick="handleSelect(this, 'botas', true)">
+          <svg viewBox="0 0 100 100">
+            <path d="M20 30 L55 30 L60 70 L85 70 L85 85 L15 85 Z" fill="#18181b"/>
+            <rect x="15" y="80" width="70" height="7" fill="#eab308"/>
+          </svg>
+          <span class="item-title">Botina Vaqueta c/ Biqueira de Aço</span>
+        </div>
+        <!-- DISTRAÇÃO -->
+        <div class="item-card" onclick="handleSelect(this, 'chinelo', false)">
+          <svg viewBox="0 0 100 100">
+            <ellipse cx="50" cy="65" rx="35" ry="15" fill="#22c55e"/>
+            <path d="M30 65 L50 45 L70 65" stroke="#15803d" stroke-width="5" fill="none"/>
+          </svg>
+          <span class="item-title">Sandália EVA de Borracha Injetada</span>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- MODAL DE RESULTADO -->
+  <div id="modal-screen" class="modal-overlay">
+    <div class="modal-card">
+      <h2 id="modal-title">Resultado</h2>
+      <p id="modal-msg">Mensagem sobre a simulação.</p>
+      <button class="btn-action" onclick="resetGame()">Reiniciar Simulação</button>
+    </div>
+  </div>
+
+  <script>
+    let lives = 3;
+    let timeLeft = 120;
+    let timerInterval = null;
+    let correctEquipped = 0;
+    const totalRequired = 10;
+
+    function switchTab(tabKey) {
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+
+      event.currentTarget.classList.add('active');
+      document.getElementById(`tab-${tabKey}`).classList.add('active');
+    }
+
+    function startTimer() {
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        renderTimer();
+
+        if (timeLeft <= 0) {
+          finishGame(false, "O tempo limite de 2 minutos encerrou.");
+        }
+      }, 1000);
+    }
+
+    function renderTimer() {
+      const min = Math.floor(timeLeft / 60);
+      const sec = timeLeft % 60;
+      document.getElementById('time-display').innerText = 
+        `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+    }
+
+    function renderLives() {
+      let icon = '';
+      for (let i = 0; i < lives; i++) icon += '❤';
+      document.getElementById('lives-count').innerText = icon || '❌';
+    }
+
+    function renderProgress() {
+      document.getElementById('progress-display').innerText = `${correctEquipped} / ${totalRequired}`;
+    }
+
+    function handleSelect(element, key, isCorrect) {
+      if (element.classList.contains('correct-selected') || element.classList.contains('wrong-selected')) return;
+
+      if (isCorrect) {
+        element.classList.add('correct-selected');
+        
+        const layer = document.getElementById(`layer-${key}`);
+        if (layer) layer.classList.add('equipped');
+
+        correctEquipped++;
+        renderProgress();
+
+        if (correctEquipped === totalRequired) {
+          finishGame(true, "Parabéns! Você identificou e equipou com precisão técnica todos os 10 EPIs exigidos!");
+        }
+      } else {
+        element.classList.add('wrong-selected');
+        lives--;
+        renderLives();
+
+        if (lives === 0) {
+          finishGame(false, "Sua seleção continha itens incorretos ou não apropriados para o risco do processo.");
+        }
+      }
+    }
+
+    function finishGame(isVictory, message) {
+      clearInterval(timerInterval);
+      const title = document.getElementById('modal-title');
+      
+      title.innerText = isVictory ? "Aprovado!" : "Reprovado!";
+      title.style.color = isVictory ? "var(--accent-green)" : "var(--accent-red)";
+      
+      document.getElementById('modal-msg').innerText = message;
+      document.getElementById('modal-screen').style.display = 'flex';
+    }
+
+    function resetGame() {
+      lives = 3;
+      timeLeft = 120;
+      correctEquipped = 0;
+
+      renderLives();
+      renderTimer();
+      renderProgress();
+
+      document.querySelectorAll('.epi-layer').forEach(layer => layer.classList.remove('equipped'));
+      document.querySelectorAll('.item-card').forEach(card => {
+        card.classList.remove('correct-selected', 'wrong-selected');
+      });
+
+      document.getElementById('modal-screen').style.display = 'none';
+      startTimer();
+    }
+
+    window.onload = startTimer;
+  </script>
+</body>
+</html>
